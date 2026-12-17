@@ -14,6 +14,12 @@ class Settings(BaseSettings):
     max_input_tokens: int = 2000
     max_output_tokens: int = 800
 
+    rate_limit_enabled: bool = True
+    rate_limit_table: str = "ai-copilot-usage"
+    anonymous_daily_limit: int = 5
+    rate_limit_hash_secret: str
+    aws_region: str = "ap-south-1"
+
     model_config = SettingsConfigDict(
         env_file=".env",
         env_file_encoding="utf-8",
