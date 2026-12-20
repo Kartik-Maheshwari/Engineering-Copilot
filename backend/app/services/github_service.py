@@ -14,6 +14,11 @@ from app.services.github_file_filter import (
 )
 
 from app.config.settings import get_settings
+from app.services.secret_scanner import SecretScanner
+
+class SensitiveFileError(ValueError):
+    """Raised when a file contains potential secrets."""
+    pass
 
 class GitHubRepositoryService:
 
@@ -217,11 +222,27 @@ class GitHubRepositoryService:
         if file_info is None:
             raise ValueError("File not found in repository.")
 
-        return self._extract_file_content(
+        file_content = self._extract_file_content(
             repo_url=repo_url,
             tree=tree,
             file_info=file_info,
         )
+
+        # Scan content before returning it
+        scanner = SecretScanner()
+
+        findings = scanner.scan(
+            file_content["content"]
+        )
+
+        # Never return potentially sensitive content
+        if findings:
+            raise SensitiveFileError(
+                "File blocked because potential secrets "
+                "were detected."
+            )
+
+        return file_content
 
     def _extract_file_content(
         self,
@@ -319,6 +340,9 @@ class GitHubRepositoryService:
 
         ingested_files = []
         failed_files = []
+        skipped_sensitive_files = []
+
+        scanner = SecretScanner()
 
         for file_info in eligible_files:
 
@@ -329,6 +353,28 @@ class GitHubRepositoryService:
                     file_info=file_info,
                 )
 
+                # Scan content before accepting the file
+                findings = scanner.scan(
+                    file_content["content"]
+                )
+
+                # Skip the entire file if a secret is found
+                if findings:
+                    skipped_sensitive_files.append({
+                        "file_path": file_info["path"],
+                        "reason": "Potential secret detected.",
+                        "findings": [
+                            {
+                                "secret_type": finding.secret_type,
+                                "line_number": finding.line_number,
+                            }
+                            for finding in findings
+                        ],
+                    })
+
+                    continue
+
+                # Only clean files are accepted
                 ingested_files.append(file_content)
 
             except (ValueError, RuntimeError) as exc:
@@ -343,7 +389,9 @@ class GitHubRepositoryService:
                     break
 
         processed_count = (
-            len(ingested_files) + len(failed_files)
+            len(ingested_files)
+            + len(failed_files)
+            + len(skipped_sensitive_files)
         )
 
         return {
@@ -354,6 +402,7 @@ class GitHubRepositoryService:
             "excluded_files": filtered["excluded_count"],
             "successful_count": len(ingested_files),
             "failed_count": len(failed_files),
+            "sensitive_count": len(skipped_sensitive_files),
             "remaining_count": (
                 len(eligible_files) - processed_count
             ),
@@ -362,4 +411,5 @@ class GitHubRepositoryService:
             ),
             "documents": ingested_files,
             "failures": failed_files,
+            "sensitive_files": skipped_sensitive_files,
         }

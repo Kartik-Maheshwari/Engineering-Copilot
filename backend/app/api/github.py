@@ -3,7 +3,10 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
 from app.config.settings import get_settings
-from app.services.github_service import GitHubRepositoryService
+from app.services.github_service import (
+    GitHubRepositoryService,
+    SensitiveFileError,
+)
 
 router = APIRouter(prefix="/api/github")
 
@@ -125,6 +128,12 @@ def get_repository_file(
             file_path=file_request.file_path,
         )
 
+    except SensitiveFileError:
+        raise HTTPException(
+            status_code=403,
+            detail="File blocked because potential secrets were detected.",
+        )
+
     except ValueError as exc:
         raise HTTPException(
             status_code=400,
@@ -136,7 +145,7 @@ def get_repository_file(
             status_code=502,
             detail=str(exc),
         )
-    
+   
 @router.post("/repository/ingest")
 def ingest_repository(
     repository_request: GitHubRepositoryRequest,
