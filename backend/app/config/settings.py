@@ -6,6 +6,9 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 class Settings(BaseSettings):
     app_name: str = "AI Engineering Copilot"
 
+    # GitHub integration is disabled by default.
+    github_integration_enabled: bool = False
+
     llm_provider: str = "gemini"
     gemini_api_key: str
 

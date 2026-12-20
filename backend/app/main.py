@@ -2,6 +2,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.chat import router as chat_router
+from app.api.github import router as github_router
 
 app = FastAPI(
     title="AI Engineering Copilot",
@@ -17,6 +18,7 @@ app.add_middleware(
 )
 
 app.include_router(chat_router)
+app.include_router(github_router)
 
 
 @app.get("/health")
