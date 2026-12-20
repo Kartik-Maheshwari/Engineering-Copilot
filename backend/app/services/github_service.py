@@ -13,6 +13,8 @@ from app.services.github_file_filter import (
     MAX_FILE_SIZE,
 )
 
+from app.config.settings import get_settings
+
 class GitHubRepositoryService:
 
     @staticmethod
@@ -50,34 +52,61 @@ class GitHubRepositoryService:
         return owner, repo
 
     def _github_request(self, api_url: str) -> dict:
+        settings = get_settings()
+
+        headers = {
+            "Accept": "application/vnd.github+json",
+            "User-Agent": "AI-Engineering-Copilot",
+            "X-GitHub-Api-Version": "2022-11-28",
+        }
+
+        # Authenticate only when a token is configured
+        if settings.github_token:
+            token = settings.github_token.get_secret_value().strip()
+
+            if token:
+                headers["Authorization"] = f"Bearer {token}"
+
         request = Request(
             api_url,
-            headers={
-                "Accept": "application/vnd.github+json",
-                "User-Agent": "AI-Engineering-Copilot",
-                "X-GitHub-Api-Version": "2022-11-28",
-            },
+            headers=headers,
         )
 
         try:
             with urlopen(request, timeout=10) as response:
-                return json.loads(response.read().decode("utf-8"))
+                return json.loads(
+                    response.read().decode("utf-8")
+                )
 
         except HTTPError as exc:
             if exc.code == 404:
                 raise ValueError(
-                    "Repository not found or not publicly accessible."
+                    "Repository or file not found or not publicly accessible."
                 ) from exc
 
-            if exc.code == 403:
+            if exc.code == 401:
                 raise RuntimeError(
-                    "GitHub API access is temporarily restricted or rate-limited."
+                    "GitHub authentication failed. Check the configured token."
                 ) from exc
 
-            raise RuntimeError("GitHub API request failed.") from exc
+            if exc.code in (403, 429):
+                remaining = exc.headers.get("X-RateLimit-Remaining")
+                reset = exc.headers.get("X-RateLimit-Reset")
+
+                raise RuntimeError(
+                    f"GitHub API access restricted or rate-limited. "
+                    f"Remaining requests: {remaining or 'unknown'}. "
+                    f"Reset timestamp: {reset or 'unknown'}."
+                ) from exc
+
+            raise RuntimeError(
+                f"GitHub API request failed (HTTP {exc.code})."
+            ) from exc
 
         except URLError as exc:
-            raise RuntimeError("Unable to connect to GitHub.") from exc
+            raise RuntimeError(
+                "Unable to connect to GitHub."
+            ) from exc
 
     def get_repository(self, repo_url: str) -> dict:
         owner, repo = self.validate_repository_url(repo_url)
@@ -85,6 +114,11 @@ class GitHubRepositoryService:
         api_url = f"https://api.github.com/repos/{owner}/{repo}"
 
         repository = self._github_request(api_url)
+
+        if repository.get("private", True):
+            raise ValueError(
+                "Only public GitHub repositories are supported."
+            )
 
         return {
             "name": repository.get("name"),
@@ -156,9 +190,8 @@ class GitHubRepositoryService:
         file_path: str,
     ) -> dict:
 
-        owner, repo = self.validate_repository_url(repo_url)
+        self.validate_repository_url(repo_url)
 
-        # Validate file path
         if (
             not file_path
             or file_path.startswith("/")
@@ -170,12 +203,8 @@ class GitHubRepositoryService:
         ):
             raise ValueError("Invalid file path.")
 
-        # Retrieve repository tree
         tree = self.get_repository_tree(repo_url)
 
-        branch = tree["branch"]
-
-        # Find the exact requested file
         file_info = next(
             (
                 file
@@ -188,15 +217,30 @@ class GitHubRepositoryService:
         if file_info is None:
             raise ValueError("File not found in repository.")
 
+        return self._extract_file_content(
+            repo_url=repo_url,
+            tree=tree,
+            file_info=file_info,
+        )
+
+    def _extract_file_content(
+        self,
+        repo_url: str,
+        tree: dict,
+        file_info: dict,
+    ) -> dict:
+
+        owner, repo = self.validate_repository_url(repo_url)
+
+        file_path = file_info["path"]
+        branch = tree["branch"]
         file_size = file_info["size"]
 
-        # Apply existing file filtering rules
         if not should_include_file(file_path, file_size):
             raise ValueError(
                 "File is excluded by repository filtering rules."
             )
 
-        # Encode path and branch
         encoded_path = quote(file_path, safe="/")
         encoded_branch = quote(branch, safe="")
 
@@ -213,7 +257,6 @@ class GitHubRepositoryService:
         if result.get("type") != "file":
             raise ValueError("Requested path is not a file.")
 
-        # Verify actual size from GitHub
         actual_size = result.get("size", 0)
 
         if actual_size > MAX_FILE_SIZE:
@@ -250,4 +293,73 @@ class GitHubRepositoryService:
             "size": actual_size,
             "sha": result.get("sha"),
             "content": content,
+        }
+
+    def ingest_repository(
+        self,
+        repo_url: str,
+    ) -> dict:
+
+        # Fetch repository tree only once
+        tree = self.get_repository_tree(repo_url)
+
+        # Do not silently ingest an incomplete tree
+        if tree["truncated"]:
+            raise ValueError(
+                "Repository tree is truncated. "
+                "Complete ingestion is not supported yet."
+            )
+
+        # Apply existing filtering rules
+        filtered = filter_repository_files(
+            tree["files"]
+        )
+
+        eligible_files = filtered["included_files"]
+
+        ingested_files = []
+        failed_files = []
+
+        for file_info in eligible_files:
+
+            try:
+                file_content = self._extract_file_content(
+                    repo_url=repo_url,
+                    tree=tree,
+                    file_info=file_info,
+                )
+
+                ingested_files.append(file_content)
+
+            except (ValueError, RuntimeError) as exc:
+
+                failed_files.append({
+                    "file_path": file_info["path"],
+                    "reason": str(exc),
+                })
+
+                # Stop on upstream failures, such as rate limiting
+                if isinstance(exc, RuntimeError):
+                    break
+
+        processed_count = (
+            len(ingested_files) + len(failed_files)
+        )
+
+        return {
+            "repository": tree["repository"],
+            "branch": tree["branch"],
+            "total_files": filtered["total_files"],
+            "eligible_files": filtered["included_count"],
+            "excluded_files": filtered["excluded_count"],
+            "successful_count": len(ingested_files),
+            "failed_count": len(failed_files),
+            "remaining_count": (
+                len(eligible_files) - processed_count
+            ),
+            "complete": (
+                len(ingested_files) == len(eligible_files)
+            ),
+            "documents": ingested_files,
+            "failures": failed_files,
         }

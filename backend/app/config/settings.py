@@ -1,5 +1,6 @@
 from functools import lru_cache
 
+from pydantic import SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -8,6 +9,9 @@ class Settings(BaseSettings):
 
     # GitHub integration is disabled by default.
     github_integration_enabled: bool = False
+
+    # Optional GitHub authentication
+    github_token: SecretStr | None = None
 
     llm_provider: str = "gemini"
     gemini_api_key: str

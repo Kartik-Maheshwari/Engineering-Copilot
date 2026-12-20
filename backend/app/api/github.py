@@ -136,3 +136,34 @@ def get_repository_file(
             status_code=502,
             detail=str(exc),
         )
+    
+@router.post("/repository/ingest")
+def ingest_repository(
+    repository_request: GitHubRepositoryRequest,
+):
+    settings = get_settings()
+
+    if not settings.github_integration_enabled:
+        raise HTTPException(
+            status_code=403,
+            detail="GitHub integration is currently disabled.",
+        )
+
+    service = GitHubRepositoryService()
+
+    try:
+        return service.ingest_repository(
+            repo_url=repository_request.repo_url
+        )
+
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=400,
+            detail=str(exc),
+        )
+
+    except RuntimeError as exc:
+        raise HTTPException(
+            status_code=502,
+            detail=str(exc),
+        )
