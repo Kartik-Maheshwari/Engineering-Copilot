@@ -10,6 +10,10 @@ router = APIRouter(prefix="/api/github")
 class GitHubRepositoryRequest(BaseModel):
     repo_url: str = Field(min_length=1, max_length=500)
 
+class GitHubFileRequest(BaseModel):
+    repo_url: str = Field(min_length=1, max_length=500)
+    file_path: str = Field(min_length=1, max_length=1000)
+
 @router.post("/repository")
 def get_repository(
     repository_request: GitHubRepositoryRequest,
@@ -87,6 +91,38 @@ def get_filtered_repository(
     try:
         return service.get_filtered_repository(
             repository_request.repo_url
+        )
+
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=400,
+            detail=str(exc),
+        )
+
+    except RuntimeError as exc:
+        raise HTTPException(
+            status_code=502,
+            detail=str(exc),
+        )
+    
+@router.post("/repository/file")
+def get_repository_file(
+    file_request: GitHubFileRequest,
+):
+    settings = get_settings()
+
+    if not settings.github_integration_enabled:
+        raise HTTPException(
+            status_code=403,
+            detail="GitHub integration is currently disabled.",
+        )
+
+    service = GitHubRepositoryService()
+
+    try:
+        return service.get_file_content(
+            repo_url=file_request.repo_url,
+            file_path=file_request.file_path,
         )
 
     except ValueError as exc:

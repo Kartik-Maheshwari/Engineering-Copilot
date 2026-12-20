@@ -1,9 +1,17 @@
+import base64
+import binascii
 import json
 import re
-from app.services.github_file_filter import filter_repository_files
+
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlparse, quote
 from urllib.request import Request, urlopen
+
+from app.services.github_file_filter import (
+    filter_repository_files,
+    should_include_file,
+    MAX_FILE_SIZE,
+)
 
 class GitHubRepositoryService:
 
@@ -140,4 +148,106 @@ class GitHubRepositoryService:
             "branch": tree["branch"],
             "truncated": tree["truncated"],
             **filtered,
+        }
+
+    def get_file_content(
+        self,
+        repo_url: str,
+        file_path: str,
+    ) -> dict:
+
+        owner, repo = self.validate_repository_url(repo_url)
+
+        # Validate file path
+        if (
+            not file_path
+            or file_path.startswith("/")
+            or "\\" in file_path
+            or any(
+                part in {"", ".", ".."}
+                for part in file_path.split("/")
+            )
+        ):
+            raise ValueError("Invalid file path.")
+
+        # Retrieve repository tree
+        tree = self.get_repository_tree(repo_url)
+
+        branch = tree["branch"]
+
+        # Find the exact requested file
+        file_info = next(
+            (
+                file
+                for file in tree["files"]
+                if file["path"] == file_path
+            ),
+            None,
+        )
+
+        if file_info is None:
+            raise ValueError("File not found in repository.")
+
+        file_size = file_info["size"]
+
+        # Apply existing file filtering rules
+        if not should_include_file(file_path, file_size):
+            raise ValueError(
+                "File is excluded by repository filtering rules."
+            )
+
+        # Encode path and branch
+        encoded_path = quote(file_path, safe="/")
+        encoded_branch = quote(branch, safe="")
+
+        api_url = (
+            f"https://api.github.com/repos/{owner}/{repo}"
+            f"/contents/{encoded_path}?ref={encoded_branch}"
+        )
+
+        result = self._github_request(api_url)
+
+        if not isinstance(result, dict):
+            raise ValueError("Requested path is not a file.")
+
+        if result.get("type") != "file":
+            raise ValueError("Requested path is not a file.")
+
+        # Verify actual size from GitHub
+        actual_size = result.get("size", 0)
+
+        if actual_size > MAX_FILE_SIZE:
+            raise ValueError("File exceeds maximum allowed size.")
+
+        if result.get("encoding") != "base64":
+            raise ValueError("Unsupported file encoding.")
+
+        encoded_content = result.get("content")
+
+        if encoded_content is None:
+            raise ValueError("File content is unavailable.")
+
+        try:
+            decoded_bytes = base64.b64decode(encoded_content)
+
+            if len(decoded_bytes) > MAX_FILE_SIZE:
+                raise ValueError(
+                    "File exceeds maximum allowed size."
+                )
+
+            content = decoded_bytes.decode("utf-8")
+
+        except (binascii.Error, UnicodeDecodeError) as exc:
+            raise ValueError(
+                "File does not contain valid UTF-8 text."
+            ) from exc
+
+        return {
+            "repository": tree["repository"],
+            "branch": branch,
+            "file_path": file_path,
+            "file_name": result.get("name"),
+            "size": actual_size,
+            "sha": result.get("sha"),
+            "content": content,
         }
