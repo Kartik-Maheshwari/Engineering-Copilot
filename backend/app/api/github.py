@@ -5,13 +5,10 @@ from pydantic import BaseModel, Field
 from app.config.settings import get_settings
 from app.services.github_service import GitHubRepositoryService
 
-
 router = APIRouter(prefix="/api/github")
-
 
 class GitHubRepositoryRequest(BaseModel):
     repo_url: str = Field(min_length=1, max_length=500)
-
 
 @router.post("/repository")
 def get_repository(
@@ -19,7 +16,6 @@ def get_repository(
 ):
     settings = get_settings()
 
-    # Check feature flag before making any GitHub API request.
     if not settings.github_integration_enabled:
         raise HTTPException(
             status_code=403,
@@ -30,6 +26,68 @@ def get_repository(
 
     try:
         return service.get_repository(repository_request.repo_url)
+
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=400,
+            detail=str(exc),
+        )
+
+    except RuntimeError as exc:
+        raise HTTPException(
+            status_code=502,
+            detail=str(exc),
+        )
+
+@router.post("/repository/tree")
+def get_repository_tree(
+    repository_request: GitHubRepositoryRequest,
+):
+    settings = get_settings()
+
+    if not settings.github_integration_enabled:
+        raise HTTPException(
+            status_code=403,
+            detail="GitHub integration is currently disabled.",
+        )
+
+    service = GitHubRepositoryService()
+
+    try:
+        return service.get_repository_tree(
+            repository_request.repo_url
+        )
+
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=400,
+            detail=str(exc),
+        )
+
+    except RuntimeError as exc:
+        raise HTTPException(
+            status_code=502,
+            detail=str(exc),
+        )
+    
+@router.post("/repository/filter")
+def get_filtered_repository(
+    repository_request: GitHubRepositoryRequest,
+):
+    settings = get_settings()
+
+    if not settings.github_integration_enabled:
+        raise HTTPException(
+            status_code=403,
+            detail="GitHub integration is currently disabled.",
+        )
+
+    service = GitHubRepositoryService()
+
+    try:
+        return service.get_filtered_repository(
+            repository_request.repo_url
+        )
 
     except ValueError as exc:
         raise HTTPException(
