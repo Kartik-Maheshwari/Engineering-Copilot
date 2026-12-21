@@ -13,6 +13,9 @@ class Settings(BaseSettings):
     # Optional GitHub authentication
     github_token: SecretStr | None = None
 
+    # Repository storage configuration
+    repository_storage_dir: str = "data/repositories"
+
     llm_provider: str = "gemini"
     gemini_api_key: str
 

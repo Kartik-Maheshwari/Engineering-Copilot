@@ -24,3 +24,6 @@ Thumbs.db
 
 #infra
 infrastructure/
+
+# Local repository storage
+backend/data/repositories/
