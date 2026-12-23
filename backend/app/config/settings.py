@@ -1,8 +1,8 @@
 from functools import lru_cache
+from typing import Literal
 
 from pydantic import SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
-
 
 class Settings(BaseSettings):
     app_name: str = "AI Engineering Copilot"
@@ -14,7 +14,9 @@ class Settings(BaseSettings):
     github_token: SecretStr | None = None
 
     # Repository storage configuration
+    repository_storage_type: Literal["local", "s3"] = "local"
     repository_storage_dir: str = "data/repositories"
+    repository_s3_bucket: str | None = None
 
     llm_provider: str = "gemini"
     gemini_api_key: str
@@ -35,7 +37,6 @@ class Settings(BaseSettings):
         env_file_encoding="utf-8",
         extra="ignore",
     )
-
 
 @lru_cache
 def get_settings() -> Settings:

@@ -18,6 +18,7 @@ def setup_api(tmp_path, monkeypatch):
 
     settings = SimpleNamespace(
         github_integration_enabled=True,
+        repository_storage_type="local",
         repository_storage_dir=str(root),
     )
 

@@ -3,6 +3,7 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
 from app.config.settings import get_settings
+
 from app.services.github_service import (
     GitHubRepositoryService,
     SensitiveFileError,
@@ -14,7 +15,7 @@ from app.services.repository_persistence_service import (
     RepositoryPersistenceService,
 )
 
-from app.storage.local import LocalRepositoryStorage
+from app.storage.factory import create_repository_storage
 
 router = APIRouter(prefix="/api/github")
 
@@ -203,9 +204,7 @@ def store_repository(
     try:
         github_service = GitHubRepositoryService()
 
-        storage = LocalRepositoryStorage(
-            root_dir=settings.repository_storage_dir
-        )
+        storage = create_repository_storage(settings)
 
         persistence_service = RepositoryPersistenceService(
             github_service=github_service,
