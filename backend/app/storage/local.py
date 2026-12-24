@@ -10,6 +10,7 @@ from app.models.repository import (
     RepositoryMetadata,
 )
 from app.storage.base import RepositoryStorage
+from app.models.chunk import CodeChunk
 
 
 class LocalRepositoryStorage(RepositoryStorage):
@@ -50,6 +51,19 @@ class LocalRepositoryStorage(RepositoryStorage):
             self._repository_dir(repository_id)
             / "documents"
             / f"{document_key}.json"
+        )
+
+    def _chunk_path(
+        self,
+        repository_id: str,
+        chunk_id: str,
+    ) -> Path:
+        chunk_key = self._hash_key(chunk_id)
+
+        return (
+            self._repository_dir(repository_id)
+            / "chunks"
+            / f"{chunk_key}.json"
         )
 
     @staticmethod
@@ -161,6 +175,73 @@ class LocalRepositoryStorage(RepositoryStorage):
         return sorted(
             documents,
             key=lambda document: document.file_path,
+        )
+
+    def save_chunk(
+        self,
+        repository_id: str,
+        chunk: CodeChunk,
+    ) -> None:
+
+        path = self._chunk_path(
+            repository_id,
+            chunk.chunk_id,
+        )
+
+        self._atomic_write(
+            path,
+            chunk.model_dump_json(indent=2),
+        )
+
+    def get_chunk(
+        self,
+        repository_id: str,
+        chunk_id: str,
+    ) -> CodeChunk | None:
+
+        path = self._chunk_path(
+            repository_id,
+            chunk_id,
+        )
+
+        if not path.exists():
+            return None
+
+        return CodeChunk.model_validate_json(
+            path.read_text(encoding="utf-8")
+        )
+
+    def list_chunks(
+        self,
+        repository_id: str,
+    ) -> list[CodeChunk]:
+
+        directory = (
+            self._repository_dir(repository_id)
+            / "chunks"
+        )
+
+        if not directory.exists():
+            return []
+
+        chunks = []
+
+        for path in sorted(directory.glob("*.json")):
+
+            chunk = CodeChunk.model_validate_json(
+                path.read_text(encoding="utf-8")
+            )
+
+            chunks.append(chunk)
+
+        return sorted(
+            chunks,
+            key=lambda chunk: (
+                chunk.file_path,
+                chunk.start_line,
+                chunk.end_line,
+                chunk.chunk_id,
+            ),
         )
 
     def delete_repository(

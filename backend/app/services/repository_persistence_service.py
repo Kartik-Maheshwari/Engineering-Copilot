@@ -1,4 +1,5 @@
 from datetime import datetime, timezone
+from pathlib import PurePosixPath
 from uuid import uuid4
 
 from app.models.repository import (
@@ -7,7 +8,29 @@ from app.models.repository import (
     RepositoryStatus,
 )
 from app.services.github_service import GitHubRepositoryService
+from app.services.code_chunking_service import CodeChunkingService
 from app.storage.base import RepositoryStorage
+
+
+FILE_METADATA = {
+    ".py": ("python", "source"),
+    ".js": ("javascript", "source"),
+    ".jsx": ("javascript", "source"),
+    ".ts": ("typescript", "source"),
+    ".tsx": ("typescript", "source"),
+    ".md": ("markdown", "documentation"),
+    ".txt": ("text", "documentation"),
+    ".rst": ("restructuredtext", "documentation"),
+    ".html": ("html", "source"),
+    ".css": ("css", "source"),
+    ".tf": ("terraform", "infrastructure"),
+    ".tfvars": ("terraform", "configuration"),
+    ".yaml": ("yaml", "configuration"),
+    ".yml": ("yaml", "configuration"),
+    ".json": ("json", "configuration"),
+    ".toml": ("toml", "configuration"),
+    ".sh": ("shell", "source"),
+}
 
 
 class RepositoryPersistenceService:
@@ -16,9 +39,28 @@ class RepositoryPersistenceService:
         self,
         github_service: GitHubRepositoryService,
         storage: RepositoryStorage,
+        chunking_service: CodeChunkingService | None = None,
     ):
         self.github_service = github_service
         self.storage = storage
+
+        self.chunking_service = (
+            chunking_service
+            if chunking_service is not None
+            else CodeChunkingService()
+        )
+
+    @staticmethod
+    def get_file_metadata(
+        file_path: str,
+    ) -> tuple[str, str]:
+
+        extension = PurePosixPath(file_path).suffix.lower()
+
+        return FILE_METADATA.get(
+            extension,
+            ("unknown", "text"),
+        )
 
     def ingest_and_store(
         self,
@@ -49,17 +91,37 @@ class RepositoryPersistenceService:
         self.storage.save_metadata(metadata)
 
         try:
-            # Only persist documents accepted by ingestion.
+            # Only process documents accepted by ingestion.
             for document_data in result["documents"]:
 
                 document = RepositoryDocument(
                     **document_data
                 )
 
+                # Persist the accepted document.
                 self.storage.save_document(
                     repository_id,
                     document,
                 )
+
+                # Determine language and file type.
+                language, file_type = self.get_file_metadata(
+                    document.file_path
+                )
+
+                # Generate code-aware chunks.
+                chunks = self.chunking_service.chunk_document(
+                    document=document,
+                    language=language,
+                    file_type=file_type,
+                )
+
+                # Persist generated chunks.
+                for chunk in chunks:
+                    self.storage.save_chunk(
+                        repository_id,
+                        chunk,
+                    )
 
             if result["complete"]:
                 metadata.status = RepositoryStatus.COMPLETED

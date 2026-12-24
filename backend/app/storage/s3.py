@@ -8,6 +8,7 @@ from app.models.repository import (
     RepositoryMetadata,
 )
 from app.storage.base import RepositoryStorage
+from app.models.chunk import CodeChunk
 
 
 class S3RepositoryStorage(RepositoryStorage):
@@ -60,6 +61,16 @@ class S3RepositoryStorage(RepositoryStorage):
         return (
             f"{self._repository_prefix(repository_id)}"
             f"documents/{self._hash_key(file_path)}.json"
+        )
+
+    def _chunk_key(
+        self,
+        repository_id: str,
+        chunk_id: str,
+    ) -> str:
+        return (
+            f"{self._repository_prefix(repository_id)}"
+            f"chunks/{self._hash_key(chunk_id)}.json"
         )
 
     def _save_object(
@@ -173,6 +184,68 @@ class S3RepositoryStorage(RepositoryStorage):
         return sorted(
             documents,
             key=lambda document: document.file_path,
+        )
+
+    def save_chunk(
+        self,
+        repository_id: str,
+        chunk: CodeChunk,
+    ) -> None:
+        self._save_object(
+            self._chunk_key(
+                repository_id,
+                chunk.chunk_id,
+            ),
+            chunk.model_dump_json(indent=2),
+        )
+
+    def get_chunk(
+        self,
+        repository_id: str,
+        chunk_id: str,
+    ) -> CodeChunk | None:
+        content = self._get_object(
+            self._chunk_key(repository_id, chunk_id)
+        )
+
+        if content is None:
+            return None
+
+        return CodeChunk.model_validate_json(content)
+
+    def list_chunks(
+        self,
+        repository_id: str,
+    ) -> list[CodeChunk]:
+        prefix = (
+            f"{self._repository_prefix(repository_id)}"
+            "chunks/"
+        )
+
+        paginator = self.s3.get_paginator("list_objects_v2")
+
+        chunks = []
+
+        for page in paginator.paginate(
+            Bucket=self.bucket_name,
+            Prefix=prefix,
+        ):
+            for obj in page.get("Contents", []):
+                content = self._get_object(obj["Key"])
+
+                if content is not None:
+                    chunks.append(
+                        CodeChunk.model_validate_json(content)
+                    )
+
+        return sorted(
+            chunks,
+            key=lambda chunk: (
+                chunk.file_path,
+                chunk.start_line,
+                chunk.end_line,
+                chunk.chunk_id,
+            ),
         )
 
     def delete_repository(
