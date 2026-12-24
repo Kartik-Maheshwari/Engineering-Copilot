@@ -28,6 +28,8 @@ def metadata():
 @pytest.fixture
 def document():
     return RepositoryDocument(
+        repository="test/repo",
+        branch="main",
         file_path="src/main.py",
         file_name="main.py",
         size=14,
@@ -233,3 +235,22 @@ def test_empty_storage_key_rejected(storage):
 
     with pytest.raises(ValueError):
         storage.get_metadata("")
+
+def test_document_provenance_preserved(
+    storage,
+    document,
+):
+
+    storage.save_document(
+        "test-repo-123",
+        document,
+    )
+
+    result = storage.get_document(
+        "test-repo-123",
+        document.file_path,
+    )
+
+    assert result is not None
+    assert result.repository == "test/repo"
+    assert result.branch == "main"

@@ -13,6 +13,8 @@ class RepositoryStatus(str, Enum):
 
 
 class RepositoryDocument(BaseModel):
+    repository: str | None = None
+    branch: str | None = None
     file_path: str
     file_name: str | None = None
     size: int = Field(ge=0)

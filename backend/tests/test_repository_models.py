@@ -72,3 +72,23 @@ def test_storage_interface_is_abstract():
     with pytest.raises(TypeError):
 
         RepositoryStorage()
+
+def test_legacy_document_without_provenance():
+
+    legacy_json = """
+    {
+        "file_path": "src/main.py",
+        "file_name": "main.py",
+        "size": 14,
+        "sha": "abc123",
+        "content": "print('Hello')"
+    }
+    """
+
+    document = RepositoryDocument.model_validate_json(
+        legacy_json
+    )
+
+    assert document.repository is None
+    assert document.branch is None
+    assert document.file_path == "src/main.py"

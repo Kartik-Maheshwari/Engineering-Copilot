@@ -250,3 +250,36 @@ def test_storage_failure_marks_snapshot_failed(
     )
 
     assert metadata.status == RepositoryStatus.FAILED
+
+def test_ingestion_preserves_document_provenance(
+    storage,
+    github_service,
+    ingestion_result,
+):
+
+    for document in ingestion_result["documents"]:
+        document["repository"] = "test/repo"
+        document["branch"] = "main"
+
+    github_service.ingest_repository.return_value = (
+        ingestion_result
+    )
+
+    service = RepositoryPersistenceService(
+        github_service,
+        storage,
+    )
+
+    metadata = service.ingest_and_store(
+        "https://github.com/test/repo"
+    )
+
+    documents = storage.list_documents(
+        metadata.repository_id
+    )
+
+    assert len(documents) == 2
+
+    for document in documents:
+        assert document.repository == "test/repo"
+        assert document.branch == "main"

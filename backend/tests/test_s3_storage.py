@@ -44,6 +44,8 @@ def metadata():
 @pytest.fixture
 def document():
     return RepositoryDocument(
+        repository="test/example",
+        branch="main",
         file_path="app/main.py",
         file_name="main.py",
         size=12,
@@ -255,3 +257,25 @@ def test_s3_access_denied_is_not_ignored(storage, s3_client):
 def test_empty_storage_key_rejected(storage):
     with pytest.raises(ValueError):
         storage.get_metadata("")
+
+def test_s3_document_provenance_preserved(
+    storage,
+    s3_client,
+    document,
+):
+
+    storage.save_document(
+        "repo-123",
+        document,
+    )
+
+    saved_body = (
+        s3_client.put_object.call_args.kwargs["Body"]
+    )
+
+    saved = RepositoryDocument.model_validate_json(
+        saved_body
+    )
+
+    assert saved.repository == "test/example"
+    assert saved.branch == "main"
