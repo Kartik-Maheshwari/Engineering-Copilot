@@ -18,6 +18,10 @@ dist/
 .vscode/
 .idea/
 
+#tests
+tests/
+scripts/
+
 # OS
 .DS_Store
 Thumbs.db
@@ -27,3 +31,8 @@ infrastructure/
 
 # Local repository storage
 backend/data/repositories/
+
+# Local vector databases
+*.db
+*.db-wal
+*.db-shm
