@@ -2,15 +2,24 @@ from app.embeddings.base import EmbeddingProvider
 from app.models.vector_search import VectorSearchResult
 from app.vectorstores.base import VectorStore
 
+
 class RetrievalService:
 
     def __init__(
         self,
         embedding_provider: EmbeddingProvider,
         vector_store: VectorStore,
+        min_similarity_score: float = 0.35,
     ):
+
+        if not -1.0 <= min_similarity_score <= 1.0:
+            raise ValueError(
+                "min_similarity_score must be between -1 and 1."
+            )
+
         self.embedding_provider = embedding_provider
         self.vector_store = vector_store
+        self.min_similarity_score = min_similarity_score
 
     def retrieve(
         self,
@@ -43,8 +52,14 @@ class RetrievalService:
                 "Provider must return exactly one query embedding."
             )
 
-        return self.vector_store.search(
+        results = self.vector_store.search(
             repository_id=repository_id,
             query_vector=vectors[0],
             top_k=top_k,
         )
+
+        return [
+            result
+            for result in results
+            if result.score >= self.min_similarity_score
+        ]

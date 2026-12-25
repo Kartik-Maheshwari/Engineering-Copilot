@@ -18,6 +18,9 @@ class Settings(BaseSettings):
     repository_storage_dir: str = "data/repositories"
     repository_s3_bucket: str | None = None
 
+    # Vector database configuration
+    vector_db_path: str = "data/vectors.db"
+
     llm_provider: str = "gemini"
     gemini_api_key: str
 
