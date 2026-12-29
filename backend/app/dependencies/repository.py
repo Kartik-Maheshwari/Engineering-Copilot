@@ -85,8 +85,6 @@ def get_workflow_service():
 @lru_cache
 def get_repository_qa_service():
 
-    settings = get_settings()
-
     retrieval_service = RetrievalService(
         embedding_provider=get_embedding_provider(),
         vector_store=get_vector_store(),
@@ -98,14 +96,19 @@ def get_repository_qa_service():
 
     prompt_service = PromptConstructionService()
 
-    llm_provider = GeminiLLMProvider(
-        api_key=settings.gemini_api_key,
-        model_name=settings.gemini_model,
-    )
-
     return RepositoryQAService(
         retrieval_service=retrieval_service,
         context_service=context_service,
         prompt_service=prompt_service,
-        llm_provider=llm_provider,
+        llm_provider=get_llm_provider(),
+    )
+
+@lru_cache
+def get_llm_provider():
+
+    settings = get_settings()
+
+    return GeminiLLMProvider(
+        api_key=settings.gemini_api_key,
+        model_name=settings.gemini_model,
     )
