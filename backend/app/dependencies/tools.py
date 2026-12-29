@@ -32,6 +32,7 @@ def get_tool_registry() -> ToolRegistry:
     registry.register(
         SearchRepositoryTool(
             retrieval_service=retrieval_service,
+            storage=storage,
         )
     )
 
