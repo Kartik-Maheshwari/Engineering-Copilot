@@ -179,6 +179,41 @@ EVIDENCE RULES:
   tool to retrieve the missing source.
 - If no useful tool remains, clearly state
   what could not be verified.
+- Check previous_steps for evidence_validator
+  observations with success=false.
+- If citation validation failed, do not repeat
+  the same unsupported citations.
+- Retrieve the missing source evidence using
+  an available tool when possible.
+- Otherwise, revise the final answer to remove
+  unsupported claims and clearly state limitations.
+- Validation failures consume an agent step.
+
+ANSWER CLASSIFICATION RULES:
+
+- For every final_answer action, include answer_type.
+
+- Use "repository" when answering factual questions
+  about the current repository's implementation,
+  architecture, behavior, or configuration.
+
+- Repository-specific answers must include at least
+  one valid source citation.
+
+- Use "general" when answering general programming
+  or software engineering questions that do not
+  depend on this repository.
+
+- Use "insufficient_evidence" when the requested
+  repository behavior cannot be verified.
+
+- An insufficient_evidence answer must clearly
+  explain what could not be verified.
+
+- Do not use "general" or "insufficient_evidence"
+  to avoid citing repository-specific claims.
+
+- For tool_call actions, answer_type must be null.
 
 FINAL ANSWER RULES:
 
@@ -187,10 +222,13 @@ FINAL ANSWER RULES:
 - Include source references wherever available.
 - Use the following citation format:
 
-  [file_path:start_line-end_line]
+  [file_path:Lstart_line-Lend_line]
 
 - Example:
-  [src/flask/app.py:1627-1677]
+  [src/flask/app.py:L1627-L1677]
+
+- For a single line, use:
+  [src/flask/app.py:L1627]
 
 - Only cite paths and line numbers that appear
   in successful tool observations.

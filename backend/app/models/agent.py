@@ -23,6 +23,12 @@ class AgentActionType(str, Enum):
     TOOL_CALL = "tool_call"
     FINAL_ANSWER = "final_answer"
 
+class AnswerType(str, Enum):
+
+    REPOSITORY = "repository"
+    GENERAL = "general"
+    INSUFFICIENT_EVIDENCE = "insufficient_evidence"
+
 
 class AgentAction(BaseModel):
 
@@ -37,6 +43,8 @@ class AgentAction(BaseModel):
     )
 
     final_answer: str | None = None
+
+    answer_type: AnswerType | None = None
 
     @model_validator(mode="after")
     def validate_action(self):

@@ -15,6 +15,7 @@ from app.models.agent import (
     AgentStep,
 )
 from app.tools.registry import ToolRegistry
+from app.agents.evidence_validator import EvidenceValidator
 
 
 logger = logging.getLogger(__name__)
@@ -32,6 +33,7 @@ class AgentOrchestrator:
 
         self.decision_engine = decision_engine
         self.tool_registry = tool_registry
+        self.evidence_validator = EvidenceValidator()
 
     def run(
         self,
@@ -79,6 +81,40 @@ class AgentOrchestrator:
                 action.action_type
                 == AgentActionType.FINAL_ANSWER
             ):
+
+                validation = self.evidence_validator.validate(
+                    answer=action.final_answer,
+                    state=state,
+                    answer_type=action.answer_type,
+                )
+
+                if not validation.valid:
+
+                    step.observation = AgentObservation(
+                        tool_name="evidence_validator",
+                        result={
+                            "valid_citations": (
+                                validation.valid_citations
+                            ),
+                            "invalid_citations": (
+                                validation.invalid_citations
+                            ),
+                            "feedback": (
+                                "Your final answer contains unsupported "
+                                "source citations. Retrieve the missing "
+                                "source evidence using available tools, "
+                                "or revise the answer to remove unsupported "
+                                "claims and citations. Clearly state any "
+                                "remaining limitations."
+                            ),
+                        },
+                        error="Source citation validation failed.",
+                        success=False,
+                    )
+
+                    state.steps.append(step)
+
+                    continue
 
                 state.steps.append(step)
 
@@ -137,6 +173,25 @@ class AgentOrchestrator:
                 result,
                 mode="json",
             )
+
+            # Provide explicit line numbers to the LLM.
+            # Keep the original stored document unchanged.
+            if (
+                tool_name == "get_file"
+                and isinstance(serialized_result, dict)
+                and isinstance(serialized_result.get("content"), str)
+            ):
+
+                content = serialized_result["content"]
+                lines = content.splitlines()
+
+                serialized_result["start_line"] = 1
+                serialized_result["end_line"] = len(lines)
+
+                serialized_result["content"] = "\n".join(
+                    f"{line_number} | {line}"
+                    for line_number, line in enumerate(lines, start=1)
+                )
 
             return AgentObservation(
                 tool_name=tool_name,
