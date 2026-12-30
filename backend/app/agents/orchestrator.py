@@ -129,7 +129,7 @@ class AgentOrchestrator:
         try:
 
             result = self.tool_registry.execute(
-                name=tool_name,
+                tool_name,
                 **safe_arguments,
             )
 

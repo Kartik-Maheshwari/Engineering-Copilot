@@ -2,7 +2,6 @@ from typing import Any
 
 from app.tools.base import DeveloperTool
 
-
 class ToolRegistry:
 
     def __init__(self):
@@ -51,6 +50,7 @@ class ToolRegistry:
     def execute(
         self,
         name: str,
+        /,
         **kwargs: Any,
     ) -> Any:
 
